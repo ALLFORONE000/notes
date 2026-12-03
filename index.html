@@ -170,7 +170,7 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
 
 <script>
 const CFG={owner:'allforone000',repo:'notes',dir:'files',data:'materials.json'};
-const DRIVE={folder:'1fI56neFeOCKdkqQ5U8-YNQE3FG-AFEmY',clientId:'829265302227-pah71rkb44bg5bin9r6b9bvna2ke5317.apps.googleusercontent.com'};
+const DRIVE={script:'PASTE_SCRIPT_URL_HERE'};
 const API='https://api.github.com/repos/'+CFG.owner+'/'+CFG.repo+'/contents/';
 let token='',role='';
 let items=[],fs='',ft='',first=true,authed=false;
@@ -264,7 +264,7 @@ async function pwKey(pw,salt,use){const k=await crypto.subtle.importKey('raw',ne
 async function sealToken(pw,tok){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await pwKey(pw,salt,['encrypt']),new TextEncoder().encode(tok));return{salt:b64(salt),iv:b64(iv),ct:b64(new Uint8Array(ct))}}
 async function openToken(pw,o){return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(o.iv)},await pwKey(pw,unb(o.salt),['decrypt']),unb(o.ct)))}
 
-function enter(r){role=r;if(r==='teacher')loadGis().catch(()=>{});$('gate').hidden=true;$('so').hidden=false;$('tabs').hidden=r!=='teacher';$('student').hidden=false;load();if(r==='teacher')loadRoster()}
+function enter(r){role=r;$('gate').hidden=true;$('so').hidden=false;$('tabs').hidden=r!=='teacher';$('student').hidden=false;load();if(r==='teacher')loadRoster()}
 $('so').onclick=()=>{try{localStorage.removeItem('ch_stu');sessionStorage.removeItem('ch_tt')}catch(e){}location.reload()};
 async function studentCheck(h){const l=await getJson('students.json');
   if(l===undefined)return{err:'Couldn’t reach the site. Check your connection and try again.'};
@@ -322,31 +322,22 @@ fi.onchange=()=>{const f=fi.files[0];if(f){$('dtxt').textContent=f.name;if(!$('t
 ['dragover','dragenter'].forEach(e=>dr.addEventListener(e,x=>{x.preventDefault();dr.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>dr.addEventListener(e,x=>{x.preventDefault();dr.classList.remove('over')}));
 dr.addEventListener('drop',x=>{if(x.dataTransfer.files[0]){fi.files=x.dataTransfer.files;fi.onchange()}});
-let gTok='',gExp=0,gClient=null;
-const setupDone=()=>DRIVE.clientId&&!DRIVE.clientId.startsWith('PASTE');
-function loadGis(){return new Promise((ok,no)=>{if(window.google&&google.accounts)return ok();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=ok;sc.onerror=()=>no(new Error('Couldn’t load Google sign-in'));document.head.appendChild(sc)})}
-function gToken(){return new Promise((ok,no)=>{if(gTok&&Date.now()<gExp-60000)return ok(gTok);
-  gClient=gClient||google.accounts.oauth2.initTokenClient({client_id:DRIVE.clientId,scope:'https://www.googleapis.com/auth/drive.file',callback:()=>{}});
-  gClient.callback=r=>{if(r.error)return no(new Error(r.error));gTok=r.access_token;gExp=Date.now()+r.expires_in*1000;ok(gTok)};
-  gClient.error_callback=e=>no(new Error(e.type||'Google sign-in was closed'));gClient.requestAccessToken()})}
+const setupDone=()=>DRIVE.script&&!DRIVE.script.startsWith('PASTE');
 const guessKind=f=>{const e=f.name.split('.').pop().toLowerCase();return f.type==='application/pdf'||e==='pdf'?'PDF':f.type.startsWith('image/')?'Image':f.type.startsWith('video/')?'Video':['ppt','pptx','key','odp'].includes(e)?'Slides':'Document'};
 $('up').onclick=async()=>{
   const f=fi.files[0],t=$('title').value.trim(),s=$('subject').value.trim(),er=$('uerr');er.textContent='';
   if(!f||!t){er.textContent='Choose a file and add a title.';return}
-  if(!setupDone()){er.textContent='Google Drive isn’t connected yet. The Google client ID is missing from the site.';return}
-  if(!(window.google&&google.accounts)){er.textContent='Google sign-in is still loading. Try again in a moment.';return}
-  if(f.size>50*1048576){er.textContent='That file is over 50 MB. Compress it, or upload a shorter version.';return}
+  if(!setupDone()){er.textContent='Uploads aren’t connected yet. The Drive upload link is missing from the site.';return}
+  if(f.size>25*1048576){er.textContent='That file is over 25 MB. Compress it, or upload a shorter version.';return}
   $('up').disabled=true;$('up').textContent='Uploading…';
   try{
-    const tok=await gToken(),fd=new FormData();
-    fd.append('metadata',new Blob([JSON.stringify({name:f.name,parents:[DRIVE.folder],copyRequiresWriterPermission:true})],{type:'application/json'}));fd.append('file',f);
-    const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok},body:fd});
-    if(!r.ok)throw new Error('Google Drive said '+r.status);const d=await r.json();
-    await fetch('https://www.googleapis.com/drive/v3/files/'+d.id+'/permissions?supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({role:'reader',type:'anyone'})}).catch(()=>{});
+    const b64=await new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>ok(String(rd.result).split(',')[1]);rd.onerror=()=>no(new Error('Couldn’t read the file'));rd.readAsDataURL(f)});
+    const r=await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({token:token,name:f.name,mime:f.type,data:b64})});
+    const d=await r.json();if(d.error||!d.id)throw new Error(d.error||'No reply from Drive');
     const rec={id:'m'+Date.now(),title:t,subject:s,drive:d.id,name:f.name,kind:guessKind(f),size:f.size,ts:Date.now()};
     items=await change(l=>[rec,...l],'Add '+t);items.sort((a,b)=>(b.ts||0)-(a.ts||0));render();
     $('title').value='';fi.value='';$('dtxt').textContent='Drop a file here or click to choose';burst($('up'));
-  }catch(e){er.textContent='Upload failed ('+(e.message||'error')+'). Check you are signed in to the Google account that owns the folder, then try again.'}
+  }catch(e){er.textContent='Upload failed ('+(e.message||'error')+'). Please try again.'}
   $('up').disabled=false;$('up').textContent='Upload'};
 async function remove(m){
   if(!confirm('Remove “'+m.title+'” from the site? Students will lose access. The file stays in your Google Drive.'))return;

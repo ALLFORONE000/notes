@@ -81,10 +81,11 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
 #modal.show #mbox{transform:none}
 #mbox .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--bd)}
 #mt{font:700 18px var(--hd)}
-#mcont{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center}
+#mcont{position:relative;flex:1;overflow:auto;display:flex;align-items:center;justify-content:center}
 #mcont iframe{width:100%;height:100%;border:0}
 #mcont img,#mcont video{max-width:100%;max-height:100%}
 #mcont pre{align-self:flex-start;white-space:pre-wrap;padding:18px;margin:0;width:100%}
+.shield{position:absolute;top:0;right:0;width:72px;height:64px}
 .fields select{flex:0 1 150px;padding:12px 14px;border-radius:12px;border:0;background:var(--bg);color:var(--tx);font:inherit}
 [hidden]{display:none!important}
 .gate{max-width:560px;margin:40px auto}
@@ -169,7 +170,7 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
 
 <script>
 const CFG={owner:'allforone000',repo:'notes',dir:'files',data:'materials.json'};
-const DRIVE={folder:'1fI56neFeOCKdkqQ5U8-YNQE3FG-AFEmY',clientId:'PASTE_CLIENT_ID_HERE',apiKey:'PASTE_API_KEY_HERE'};
+const DRIVE={folder:'1fI56neFeOCKdkqQ5U8-YNQE3FG-AFEmY',clientId:'PASTE_CLIENT_ID_HERE'};
 const API='https://api.github.com/repos/'+CFG.owner+'/'+CFG.repo+'/contents/';
 let token='',role='';
 let items=[],fs='',ft='',first=true,authed=false;
@@ -203,9 +204,6 @@ const kind=m=>{if(m.kind)return m.kind;const e=ext(m);return e==='pdf'?'PDF':['j
 const lab=(m,k)=>k==='PDF'?'PDF':k==='Video'?'Video':k==='Image'?'':k==='Slides'?'Slides':m.drive?'Doc':ext(m).toUpperCase().slice(0,4)||'Doc';
 const mb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 const url=m=>m.drive?'https://drive.google.com/uc?export=download&id='+m.drive:encodeURI(m.file);
-const hasKey=()=>DRIVE.apiKey&&!DRIVE.apiKey.startsWith('PASTE');
-const media=m=>'https://www.googleapis.com/drive/v3/files/'+m.drive+'?alt=media&key='+DRIVE.apiKey;
-async function blobOf(m){const r=await fetch(media(m));if(!r.ok)throw new Error('download '+r.status);return r.blob()}
 const prev=m=>'https://drive.google.com/file/d/'+m.drive+'/preview';
 const thumb=m=>'https://drive.google.com/thumbnail?id='+m.drive+'&sz=w640';
 
@@ -214,7 +212,7 @@ function tile(m,admin){
   if(k==='Image'){cv.classList.add('img');cv.style.backgroundImage='url("'+(m.drive?thumb(m):url(m))+'")'}else cv.style.background=col[k];
   cv.onclick=()=>openItem(m);
   const b=el('div','tb');b.appendChild(el('h3',null,m.title));b.appendChild(el('div','meta',(m.subject||'General')+', '+k.toLowerCase()+(m.size?', '+mb(m.size):'')));
-  const a=el('div','acts'),o=el('button','btn','Open');o.onclick=()=>openItem(m);const s=el('button','btn alt','Download');s.onclick=()=>save(m);a.append(o,s);
+  const a=el('div','acts'),o=el('button','btn','Open');o.onclick=()=>openItem(m);a.append(o);
   if(admin){const d=el('button','btn del','Delete');d.onclick=()=>remove(m);a.appendChild(d)}
   b.appendChild(a);c.append(cv,b);return c}
 function chip(text,on,fn,color){const b=el('button','chip'+(on?' on':''));if(color){const d=el('span','dot');d.style.background=color;b.appendChild(d)}b.appendChild(document.createTextNode(text));b.onclick=fn;return b}
@@ -235,20 +233,13 @@ async function load(){
   catch(e){$('msg').textContent='Couldn’t load the materials list. Refresh the page to try again.'}}
 async function openItem(m){
   const k=kind(m),mc=$('mcont'),u=url(m);mc.replaceChildren();$('mt').textContent=m.title;
-  if(m.drive){const done=()=>{$('modal').classList.add('show');$('mx').focus()},fr=u=>{const f=document.createElement('iframe');f.src=u;f.title=m.title;f.allow='autoplay;fullscreen';mc.appendChild(f)};
-    if(!hasKey()||k==='Slides'||k==='Document'){fr(prev(m))}
-    else if(k==='Image'){const i=document.createElement('img');i.src=media(m);i.alt=m.title;mc.appendChild(i)}
-    else if(k==='Video'){const v=document.createElement('video');v.src=media(m);v.controls=true;mc.appendChild(v)}
-    else{mc.appendChild(el('div','empty','Loading…'));done();try{const bl=await blobOf(m);mc.replaceChildren();fr(URL.createObjectURL(bl))}catch(e){mc.replaceChildren();fr(prev(m))}return}
-    done();return}
+  if(m.drive){const f=document.createElement('iframe');f.src=prev(m);f.title=m.title;f.allow='autoplay';mc.appendChild(f);mc.appendChild(el('div','shield'));$('modal').classList.add('show');$('mx').focus();return}
   if(k==='Image'){const i=document.createElement('img');i.src=u;i.alt=m.title;mc.appendChild(i)}
   else if(k==='Video'){const v=document.createElement('video');v.src=u;v.controls=true;mc.appendChild(v)}
   else if(k==='PDF'){const f=document.createElement('iframe');f.src=u;f.title=m.title;mc.appendChild(f)}
   else if(['txt','md','csv'].includes(ext(m))){try{mc.appendChild(el('pre',null,await (await fetch(u)).text()))}catch(e){mc.appendChild(el('div','empty','Preview failed. Use Download.'))}}
   else mc.appendChild(el('div','empty','No preview for this file type. Use Download.'));
   $('modal').classList.add('show');$('mx').focus()}
-async function save(m){if(m.drive){if(!hasKey()){window.open(url(m),'_blank','noopener');return}
-    try{const a=document.createElement('a');a.href=URL.createObjectURL(await blobOf(m));a.download=m.name||m.title;document.body.appendChild(a);a.click();a.remove()}catch(e){alert('Download failed. Try again.')}return}const a=document.createElement('a');a.href=url(m);a.download=m.name||'';document.body.appendChild(a);a.click();a.remove()}
 $('mx').onclick=()=>{$('modal').classList.remove('show');setTimeout(()=>{if(!$('modal').classList.contains('show'))$('mcont').replaceChildren()},220)};
 $('modal').onclick=e=>{if(e.target===$('modal'))$('mx').click()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('mx').click()});
@@ -348,7 +339,7 @@ $('up').onclick=async()=>{
   $('up').disabled=true;$('up').textContent='Uploading…';
   try{
     const tok=await gToken(),fd=new FormData();
-    fd.append('metadata',new Blob([JSON.stringify({name:f.name,parents:[DRIVE.folder]})],{type:'application/json'}));fd.append('file',f);
+    fd.append('metadata',new Blob([JSON.stringify({name:f.name,parents:[DRIVE.folder],copyRequiresWriterPermission:true})],{type:'application/json'}));fd.append('file',f);
     const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok},body:fd});
     if(!r.ok)throw new Error('Google Drive said '+r.status);const d=await r.json();
     await fetch('https://www.googleapis.com/drive/v3/files/'+d.id+'/permissions?supportsAllDrives=true',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({role:'reader',type:'anyone'})}).catch(()=>{});

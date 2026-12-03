@@ -75,9 +75,9 @@ h1{font:800 clamp(40px,8vw,84px)/.98 var(--hd);letter-spacing:-.03em;margin:0 0 
 .lbl{font:800 24px var(--hd);margin:30px 0 0}
 footer{padding:10px 0 40px;text-align:center}
 footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decoration:underline;padding:8px}
-#modal{position:fixed;inset:0;background:rgba(5,10,30,.78);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20;opacity:0;visibility:hidden;transition:opacity 200ms var(--ease-out),visibility 0s 200ms}
+#modal{position:fixed;inset:0;background:rgba(5,10,30,.78);display:flex;align-items:center;justify-content:center;padding:0;z-index:20;opacity:0;visibility:hidden;transition:opacity 200ms var(--ease-out),visibility 0s 200ms}
 #modal.show{opacity:1;visibility:visible;transition-delay:0s}
-#mbox{background:var(--sf);border-radius:22px;width:min(940px,100%);height:min(86vh,100%);height:min(86dvh,100%);display:flex;flex-direction:column;overflow:hidden;transform:scale(.96);transition:transform 200ms var(--ease-out)}
+#mbox{position:relative;background:var(--sf);border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;transform:scale(.96);transition:transform 200ms var(--ease-out)}
 #modal.show #mbox{transform:none}
 #mbox .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--bd)}
 #mt{font:700 18px var(--hd)}
@@ -85,6 +85,9 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
 #mcont iframe{width:100%;height:100%;border:0}
 #mcont img,#mcont video{max-width:100%;max-height:100%}
 #mcont pre{align-self:flex-start;white-space:pre-wrap;padding:18px;margin:0;width:100%}
+#mx{position:absolute;top:12px;right:12px;z-index:6;opacity:.92;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#hot{position:absolute;top:0;right:0;width:150px;height:90px;z-index:5;display:none}
+@media (hover:hover) and (pointer:fine){#hot{display:block}#mx{opacity:0;transition:opacity 150ms}#hot:hover+#mx,#mx:hover,#mx:focus-visible{opacity:1}}
 .shield{position:absolute;top:0;right:0;width:72px;height:64px}
 .fields select{flex:0 1 150px;padding:12px 14px;border-radius:12px;border:0;background:var(--bg);color:var(--tx);font:inherit}
 [hidden]{display:none!important}
@@ -144,6 +147,10 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
       <input type="text" id="subject" placeholder="Subject, e.g. Physics">
       <button class="btn" id="up">Upload</button>
     </div>
+    <div class="fields">
+      <input type="text" id="slink" placeholder="Or paste a Google Slides link" style="grid-column:1/-1">
+      <button class="btn alt" id="addl">Add Slides link</button>
+    </div>
     <div class="err" id="uerr"></div>
   </div>
   <h2 class="lbl">Uploaded files</h2>
@@ -166,7 +173,7 @@ footer button{background:none;border:0;color:var(--mu);cursor:pointer;text-decor
 
 </div>
 
-<div id="modal"><div id="mbox"><div class="top"><span id="mt"></span><button class="btn alt" id="mx">Close</button></div><div id="mcont"></div></div></div>
+<div id="modal"><div id="mbox"><div id="mcont"></div><div id="hot"></div><button class="btn alt" id="mx" aria-label="Close">Close</button><span id="mt" hidden></span></div></div>
 
 <script>
 const CFG={owner:'allforone000',repo:'notes',dir:'files',data:'materials.json'};
@@ -203,8 +210,8 @@ const ext=m=>((m.name||m.file||'').split('.').pop()||'').toLowerCase();
 const kind=m=>{if(m.kind)return m.kind;const e=ext(m);return e==='pdf'?'PDF':['jpg','jpeg','png','gif','webp','svg','avif'].includes(e)?'Image':['mp4','webm','mov','m4v'].includes(e)?'Video':'Document'};
 const lab=(m,k)=>k==='PDF'?'PDF':k==='Video'?'Video':k==='Image'?'':k==='Slides'?'Slides':m.drive?'Doc':ext(m).toUpperCase().slice(0,4)||'Doc';
 const mb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
-const url=m=>m.drive?'https://drive.google.com/uc?export=download&id='+m.drive:encodeURI(m.file);
-const prev=m=>'https://drive.google.com/file/d/'+m.drive+'/preview';
+const url=m=>m.slides?'https://docs.google.com/presentation/d/'+m.drive+'/export/pptx':m.drive?'https://drive.google.com/uc?export=download&id='+m.drive:encodeURI(m.file);
+const prev=m=>m.slides?'https://docs.google.com/presentation/d/'+m.drive+'/embed?start=false&loop=false&delayms=3000':'https://drive.google.com/file/d/'+m.drive+'/preview';
 const thumb=m=>'https://drive.google.com/thumbnail?id='+m.drive+'&sz=w640';
 
 function tile(m,admin){
@@ -232,6 +239,7 @@ async function load(){
   try{const r=await fetch(CFG.data+'?t='+Date.now(),{cache:'no-store'});items=r.ok?await r.json():[];if(!Array.isArray(items))items=[];items.sort((a,b)=>(b.ts||0)-(a.ts||0));render()}
   catch(e){$('msg').textContent='Couldn’t load the materials list. Refresh the page to try again.'}}
 async function openItem(m){
+  if(!vOpen){history.pushState({v:1},'');vOpen=true}
   const k=kind(m),mc=$('mcont'),u=url(m);mc.replaceChildren();$('mt').textContent=m.title;
   if(m.drive){const f=document.createElement('iframe');f.src=prev(m);f.title=m.title;f.allow='autoplay';mc.appendChild(f);mc.appendChild(el('div','shield'));$('modal').classList.add('show');$('mx').focus();return}
   if(k==='Image'){const i=document.createElement('img');i.src=u;i.alt=m.title;mc.appendChild(i)}
@@ -240,7 +248,10 @@ async function openItem(m){
   else if(['txt','md','csv'].includes(ext(m))){try{mc.appendChild(el('pre',null,await (await fetch(u)).text()))}catch(e){mc.appendChild(el('div','empty','Preview failed. Use Download.'))}}
   else mc.appendChild(el('div','empty','No preview for this file type. Use Download.'));
   $('modal').classList.add('show');$('mx').focus()}
-$('mx').onclick=()=>{$('modal').classList.remove('show');setTimeout(()=>{if(!$('modal').classList.contains('show'))$('mcont').replaceChildren()},220)};
+let vOpen=false;
+function hideViewer(){$('modal').classList.remove('show');setTimeout(()=>{if(!$('modal').classList.contains('show'))$('mcont').replaceChildren()},220)}
+$('mx').onclick=()=>{hideViewer();if(vOpen){vOpen=false;history.back()}};
+window.addEventListener('popstate',()=>{if(vOpen){vOpen=false;hideViewer()}});
 $('modal').onclick=e=>{if(e.target===$('modal'))$('mx').click()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('mx').click()});
 $('q').addEventListener('input',render);
@@ -323,6 +334,7 @@ fi.onchange=()=>{const f=fi.files[0];if(f){$('dtxt').textContent=f.name;if(!$('t
 ['dragleave','drop'].forEach(e=>dr.addEventListener(e,x=>{x.preventDefault();dr.classList.remove('over')}));
 dr.addEventListener('drop',x=>{if(x.dataTransfer.files[0]){fi.files=x.dataTransfer.files;fi.onchange()}});
 const setupDone=()=>DRIVE.script&&!DRIVE.script.startsWith('PASTE');
+const isDeck=f=>/\.(pptx?|odp)$/i.test(f.name);
 const guessKind=f=>{const e=f.name.split('.').pop().toLowerCase();return f.type==='application/pdf'||e==='pdf'?'PDF':f.type.startsWith('image/')?'Image':f.type.startsWith('video/')?'Video':['ppt','pptx','key','odp'].includes(e)?'Slides':'Document'};
 $('up').onclick=async()=>{
   const f=fi.files[0],t=$('title').value.trim(),s=$('subject').value.trim(),er=$('uerr');er.textContent='';
@@ -334,10 +346,10 @@ $('up').onclick=async()=>{
     let fid;
     if(f.size<=20*1048576){
       const b64=await new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>ok(String(rd.result).split(',')[1]);rd.onerror=()=>no(new Error('Couldn’t read the file'));rd.readAsDataURL(f)});
-      const r=await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({token:token,name:f.name,mime:f.type,data:b64})});
+      const r=await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({token:token,name:f.name,mime:f.type||'application/octet-stream',slides:isDeck(f),data:b64})});
       const d=await r.json();if(d.error||!d.id)throw new Error(d.error||'No reply from Drive');fid=d.id;
     }else{
-      const a=await(await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({action:'init',token:token,name:f.name,mime:f.type,size:f.size})})).json();
+      const a=await(await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({action:'init',token:token,name:f.name,mime:f.type||'application/octet-stream',slides:isDeck(f),size:f.size})})).json();
       if(a.error||!a.url)throw new Error(a.error||'Couldn’t start the upload');
       fid=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('PUT',a.url);
         x.upload.onprogress=e=>{if(e.lengthComputable)$('up').textContent='Uploading '+Math.round(e.loaded/e.total*100)+'%'};
@@ -346,11 +358,17 @@ $('up').onclick=async()=>{
       const sh=await(await fetch(DRIVE.script,{method:'POST',body:JSON.stringify({action:'share',token:token,id:fid})})).json();
       if(sh.error)throw new Error(sh.error);
     }
-    const rec={id:'m'+Date.now(),title:t,subject:s,drive:fid,name:f.name,kind:guessKind(f),size:f.size,ts:Date.now()};
+    const rec={id:'m'+Date.now(),title:t,subject:s,drive:fid,name:f.name,kind:guessKind(f),size:f.size,slides:isDeck(f)||undefined,ts:Date.now()};
     items=await change(l=>[rec,...l],'Add '+t);items.sort((a,b)=>(b.ts||0)-(a.ts||0));render();
     $('title').value='';fi.value='';$('dtxt').textContent='Drop a file here or click to choose';burst($('up'));
   }catch(e){er.textContent='Upload failed ('+(e.message||'error')+'). Please try again.'}
   $('up').disabled=false;$('up').textContent='Upload'};
+$('addl').onclick=async()=>{const er=$('uerr');er.textContent='';
+  const t=$('title').value.trim(),sj=$('subject').value.trim(),v=$('slink').value.trim(),mm=v.match(/\/presentation\/d\/([\w-]{20,})/)||v.match(/^([\w-]{25,})$/);
+  if(!t||!mm){er.textContent='Add a title and paste a Google Slides link.';return}
+  try{const rec={id:'m'+Date.now(),title:t,subject:sj,drive:mm[1],name:t+'.pptx',kind:'Slides',slides:true,ts:Date.now()};
+    items=await change(l=>[rec,...l],'Add '+t);items.sort((a,b)=>(b.ts||0)-(a.ts||0));render();$('title').value='';$('slink').value='';burst($('addl'))}
+  catch(e){er.textContent='Couldn’t add the link. Please try again.'}};
 async function remove(m){
   if(!confirm('Remove “'+m.title+'” from the site? Students will lose access. The file stays in your Google Drive.'))return;
   try{items=await change(l=>l.filter(x=>x.id!==m.id),'Remove '+m.title);render();
